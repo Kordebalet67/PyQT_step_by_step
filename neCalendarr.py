@@ -40,11 +40,13 @@ listButtons = []
 for i in range(0, len(buttonList)):
     dateButton = QPushButton(str(buttonList[i]))
     dateButton.setCheckable(True)
+    def check(dateButton):
+        return dateButton
     buttonGroup.addButton(dateButton)
     grid.addWidget(dateButton, i // 7 + 1, i % 7)
 
 pushButton.setText('Добавить задачу')
-pushButton.clicked.connect(partial(func.saveTextAndWriteIntoListWidget, lineEdit, listWidget))
+pushButton.clicked.connect(lambda: func.saveTextAndWriteIntoListWidget(lineEdit, buttonGroup.checkedButton(), listWidget))
 
 grid.addWidget(listWidget, 7, 0, 2, 7)
 grid.addWidget(lineEdit, 10, 0, 1, 5)
