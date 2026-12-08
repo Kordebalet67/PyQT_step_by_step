@@ -12,16 +12,16 @@ app = QApplication(sys.argv)
 root = QWidget()
 grid = QGridLayout()
 listWidget = QListWidget()
-lineEdit = QTextEdit()
+lineEdit = QLineEdit()
 pushButton = QPushButton()
 
-
-today = datetime.date.today().replace(day=1).weekday()
+ 
+today = datetime.date.today().weekday()
 todayMonth = datetime.date.today().month
 todayYear = datetime.date.today().year
-monthDict = {1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
+monthDict = {0: 31, 1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
 
-startMonth = [monthDict.get(todayMonth - 1) for _ in range(0, today)]
+startMonth = [i for i in range(monthDict.get((todayMonth - 1)) - today + 1, monthDict.get((todayMonth - 1)) + 1)]
 midMonth = [i for i in range(1, monthDict.get(todayMonth) + 1)]
 endMonth = [i for i in range(1, 43 -  len(startMonth) - len(midMonth))]
 
@@ -43,12 +43,14 @@ for i in range(0, len(buttonList)):
     def check(dateButton):
         return dateButton
     buttonGroup.addButton(dateButton)
+    if i < today or i >= len(startMonth) + len(midMonth):
+        dateButton.setEnabled(False)
     grid.addWidget(dateButton, i // 7 + 1, i % 7)
 
 pushButton.setText('Добавить задачу')
 pushButton.clicked.connect(lambda: func.saveTextAndWriteIntoListWidget(lineEdit, buttonGroup.checkedButton(), listWidget))
 
-grid.addWidget(listWidget, 7, 0, 2, 7)
+grid.addWidget(listWidget, 7, 0, 3, 7)
 grid.addWidget(lineEdit, 10, 0, 1, 5)
 grid.addWidget(pushButton, 10, 5, 1, 2)
 root.resize(400, 400)

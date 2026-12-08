@@ -9,14 +9,15 @@ import os
 
 
 class Functions:
-    def saveTextAndWriteIntoListWidget(self, inputText: QTextEdit,
+    def saveTextAndWriteIntoListWidget(self, inputText: QLineEdit,
                                        dateButton: QAbstractButton,  
                                        listWidget: QListWidget):
-        text = inputText.toPlainText()
+        text = inputText.text()
         date = dateButton.text()
-        print(text, date)
         df = pd.DataFrame({'Date' : [date], 'Text' : [text]})
         df.to_csv('dateText.csv', index=False, mode="a", sep=",", header=not os.path.isfile("dateText.csv"))
+
+    def 
 
     
 
