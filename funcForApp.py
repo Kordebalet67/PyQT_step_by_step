@@ -11,6 +11,11 @@ import datetime
 
 
 class Functions:
+
+    def __init__(self):
+        self.todayMonth = datetime.date.today().month
+        self.todayYear = datetime.date.today().year
+
     def saveTextAndWriteIntoListWidget(self, inputText: QLineEdit,
                                        dateButton: QAbstractButton):
         text = inputText.text()
@@ -36,12 +41,5 @@ class Functions:
             print(e)
             listWidget.clear()
 
-    def changeMonths(self, todayMonth: int, todayYear: int):
-        listMonths = ['Декабрь', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
-        return listMonths[todayMonth] + ' ' + str(todayYear)
-
-
-
-    
 
 

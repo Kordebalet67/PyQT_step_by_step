@@ -23,9 +23,17 @@ todayMonth = datetime.date.today().month
 todayYear = datetime.date.today().year
 today = datetime.date(todayYear, todayMonth, todayDay).replace(day=1).weekday()
 
-print(todayMonth)
+
 
 monthDict = {0: 31, 1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
+listMonths = ['Декабрь', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
+
+def changeMonths(i:int):
+    global todayMonth, todayYear
+    todayMonth += i
+    return f'{listMonths[todayMonth % 12]}, {todayYear}'
+
+print(listMonths[todayMonth % 12])
 
 startMonth = [i for i in range(monthDict.get((todayMonth - 1)) - today + 1, monthDict.get((todayMonth - 1)) + 1)]
 midMonth = [i for i in range(1, monthDict.get(todayMonth) + 1)]
@@ -36,10 +44,10 @@ buttonList = startMonth + midMonth + endMonth
 labelList = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
 buttonGroup = QButtonGroup(root)
 
-labelMonthAndYear.setText(func.changeMonths(todayMonth, todayYear))
+labelMonthAndYear.setText(changeMonths(0)[0])
 
-# leftButton.clicked.connect(lambda : labelMonthAndYear.setText(func.changeMonths(todayMonth - 1, todayYear)))
-# rightButton.clicked.connect(lambda : labelMonthAndYear.setText(func.changeMonths((todayMonth + 1) % 12, todayYear)))
+leftButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(-1)[0]))
+rightButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(1)[0]))
 
 grid.addWidget(leftButton, 0, 0)
 grid.addWidget(labelMonthAndYear, 0, 3)
