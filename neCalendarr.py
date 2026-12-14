@@ -28,7 +28,7 @@ today = datetime.date(todayYear, todayMonth, todayDay).replace(day=1).weekday()
 monthDict = {0: 31, 1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
 listMonths = ['Декабрь', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 
-def changeMonths(i:int):
+def changeMonths(i:int): #
     global todayMonth, todayYear
     todayMonth += i
     return f'{listMonths[todayMonth % 12]}, {todayYear}'
@@ -44,22 +44,20 @@ buttonList = startMonth + midMonth + endMonth
 labelList = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
 buttonGroup = QButtonGroup(root)
 
-labelMonthAndYear.setText(changeMonths(0)[0])
+labelMonthAndYear.setText(changeMonths(0))#
 
-leftButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(-1)[0]))
-rightButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(1)[0]))
+leftButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(-1)))#
+rightButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(1))) #
 
-grid.addWidget(leftButton, 0, 0)
-grid.addWidget(labelMonthAndYear, 0, 3)
-grid.addWidget(rightButton, 0, 6)
+grid.addWidget(leftButton, 0, 0) 
+grid.addWidget(labelMonthAndYear, 0, 3) 
+grid.addWidget(rightButton, 0, 6) 
 
 
-for k in range(0, len(labelList)):
+for k in range(0, len(labelList)): 
     labelDate = QLabel()
     labelDate.setText(labelList[k])
     grid.addWidget(labelDate, 1, k)
-
-listButtons = []
 
 for i in range(0, len(buttonList)):
     dateButton = QPushButton(str(buttonList[i]))
