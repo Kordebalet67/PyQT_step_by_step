@@ -1,5 +1,5 @@
 import sys
-import datetime #импорт
+import datetime #импорты
 from PyQt6.QtCore import Qt
 from functools import partial
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QRadioButton, QTextEdit, QWidget, QVBoxLayout, QHBoxLayout,
@@ -44,7 +44,7 @@ buttonList = startMonth + midMonth + endMonth
 labelList = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
 buttonGroup = QButtonGroup(root)
 
-labelMonthAndYear.setText(changeMonths(0))#
+labelMonthAndYear.setText(changeMonths(0))
 
 leftButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(-1)))#
 rightButton.clicked.connect(lambda : labelMonthAndYear.setText(changeMonths(1))) #
