@@ -94,6 +94,8 @@ class Functions:
     def saveTextAndWriteIntoListWidget(self, inputText: QLineEdit,
                                        dateButton: QAbstractButton):
         text = inputText.text()
+        if inputText.text() == "":
+            return
         date = dateButton.text()
         df = pd.DataFrame({'Date' : [date], 'Text' : [text]})
         df.to_csv('dateText.csv', index=False, mode="a", sep=",", header=not os.path.isfile("dateText.csv"))
@@ -122,6 +124,9 @@ func = Functions()
 group, start, mid = func.createMonthLists()
 creater = func.createGridTable(group, start, mid)
 func.creater()
+
+
+
 
 
 
