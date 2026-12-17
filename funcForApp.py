@@ -16,8 +16,6 @@ class Functions:
         self.todayDay = datetime.date.today().day
         self.todayMonth = datetime.date.today().month
         self.todayYear = datetime.date.today().year
-        self.today = datetime.date(self.todayYear, self.todayMonth, self.todayDay).replace(day=1).weekday()
-
         self.app = QApplication(sys.argv)
         self.root = QWidget()
         self.grid = QGridLayout()
@@ -34,34 +32,37 @@ class Functions:
 
 
     def createMonthLists(self):
-        startMonth = [i for i in range(self.monthDict.get((self.todayMonth - 1)) - self.today + 1, self.monthDict.get((self.todayMonth - 1)) + 1)]
-        midMonth = [i for i in range(1, self.monthDict.get(self.todayMonth) + 1)]
-        endMonth = [i for i in range(1, 43 -  len(startMonth) - len(midMonth))]
+        self.today = datetime.date(self.todayYear, self.todayMonth, self.todayDay).replace(day=1).weekday()
+        self.startMonth = [i for i in range(self.monthDict.get((self.todayMonth - 1)) - self.today + 1, self.monthDict.get((self.todayMonth - 1)) + 1)]
+        self.midMonth = [i for i in range(1, self.monthDict.get(self.todayMonth) + 1)]
+        self.endMonth = [i for i in range(1, 43 -  len(self.startMonth) - len(self.midMonth))]
 
-        buttonList = startMonth + midMonth + endMonth
-        return buttonList, startMonth, midMonth
+        self.buttonList = self.startMonth + self.midMonth + self.endMonth
 
 
     def changeMonths(self, i:int): 
-        self.todayMonth += i
+        totalMonths = self.todayYear * 12 + (self.todayMonth - 1) + i
+        self.todayYear = totalMonths // 12
+        self.todayMonth = totalMonths % 12 + 1
+        self.createMonthLists()
+        self.createGridTable()
+        
         return f'{self.listMonths[self.todayMonth % 12]}, {self.todayYear}'
-
-        #print(listMonths[todayMonth % 12])
         
 
-    def createGridTable(self, buttonList, startMonth, midMonth):
-        for i in range(0, len(buttonList)):
-            dateButton = QPushButton(str(buttonList[i]))
+    def createGridTable(self):
+        for i in range(0, len(self.buttonList)):
+            dateButton = QPushButton(str(self.buttonList[i]))
             dateButton.setCheckable(True)
             dateButton.clicked.connect(lambda: func.getInformationFromCsv(self.buttonGroup.checkedButton(), self.listWidget))
             self.buttonGroup.addButton(dateButton)
-            if i < self.today or i >= len(startMonth) + len(midMonth):
+            if i < self.today or i >= len(self.startMonth) + len(self.midMonth):
                 dateButton.setEnabled(False)
             self.grid.addWidget(dateButton, i // 7 + 2, i % 7)
 
         self.pushButton.setText('Добавить задачу')
-        self.pushButton.clicked.connect(lambda: func.saveTextAndWriteIntoListWidget(self.lineEdit, self.buttonGroup.checkedButton()))
-        self.pushButton.clicked.connect(lambda: func.getInformationFromCsv(self.buttonGroup.checkedButton(), self.listWidget))
+        self.pushButton.clicked.connect(lambda: self.saveTextAndWriteIntoListWidget(self.lineEdit, self.buttonGroup.checkedButton()))
+        self.pushButton.clicked.connect(lambda: self.getInformationFromCsv(self.buttonGroup.checkedButton(), self.listWidget))
 
     def creater(self):
         self.grid.addWidget(self.listWidget, 8, 0, 3, 7)
@@ -84,6 +85,7 @@ class Functions:
         self.leftButton.clicked.connect(lambda : self.labelMonthAndYear.setText(func.changeMonths(-1)))
         self.rightButton.clicked.connect(lambda : self.labelMonthAndYear.setText(func.changeMonths(1))) 
 
+
         self.root.show()
 
         sys.exit(self.app.exec())        
@@ -97,7 +99,7 @@ class Functions:
         if inputText.text() == "":
             return
         date = dateButton.text()
-        df = pd.DataFrame({'Date' : [date], 'Text' : [text]})
+        df = pd.DataFrame({'Date' : [f'{date}.{self.todayMonth}.{self.todayYear}'], 'Text' : [text]})
         df.to_csv('dateText.csv', index=False, mode="a", sep=",", header=not os.path.isfile("dateText.csv"))
         inputText.clear()
 
@@ -106,7 +108,7 @@ class Functions:
         try:
             listWidget.clear()
             df = pd.read_csv('dateText.csv', index_col='Date')
-            dateText = df.loc[int(date.text())]
+            dateText = df.loc[f'{date.text()}.{self.todayMonth}.{self.todayYear}']
             allText = dateText['Text']
             if type(allText) == str:
                 listWidget.addItem(allText)
@@ -120,9 +122,6 @@ class Functions:
 
 
 func = Functions()
-
-group, start, mid = func.createMonthLists()
-creater = func.createGridTable(group, start, mid)
 func.creater()
 
 
