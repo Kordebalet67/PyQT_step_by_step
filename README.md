@@ -917,3 +917,597 @@ w.grab().save("docs/img/app.png")
 | `app.exec_()` | `app.exec()` |
 
 ---
+## Медиа: аудио и видео (QtMultimedia)
+
+> Вставьте этот раздел после §7. В содержание добавьте строку:
+> `- [Медиа: аудио и видео](#медиа-аудио-и-видео-qtmultimedia)`
+
+Qt умеет играть аудио и видео «из коробки» через модуль **QtMultimedia**.
+Отдельно ставить пакет не нужно — он входит в `PyQt6`. Но кодеки зависят от ОС.
+
+### Что понадобится
+
+| Класс | Модуль | Зачем |
+|---|---|---|
+| `QMediaPlayer` | `QtMultimedia` | сам плеер: источник, play/pause, позиция |
+| `QAudioOutput` | `QtMultimedia` | вывод звука и громкость |
+| `QVideoWidget` | `QtMultimediaWidgets` | область для показа видео |
+| `QMediaDevices` | `QtMultimedia` | список аудиоустройств |
+| `QMediaMetaData` | `QtMultimedia` | теги: название, исполнитель |
+
+```bash
+python -c "from PyQt6.QtMultimedia import QMediaPlayer; from PyQt6.QtMultimediaWidgets import QVideoWidget; print('QtMultimedia OK')"
+```
+
+**Linux — кодеки GStreamer (без них mp3/mp4 могут не играть):**
+```bash
+sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+                 gstreamer1.0-plugins-bad gstreamer1.0-libav
+```
+
+| ОС | Бэкенд | Что обычно играет |
+|---|---|---|
+| Windows | Media Foundation | mp3, wav, mp4 (H.264), wma |
+| macOS | AVFoundation | mp3, wav, mp4, m4a |
+| Linux | GStreamer | зависит от установленных плагинов |
+
+> ⚠️ В Qt6 **нет `QMediaPlaylist`** — плейлист делаем сами через список файлов.
+> ⚠️ В Qt6 метод называется `setSource(QUrl)`, а не `setMedia(...)`.
+> ⚠️ Громкость `QAudioOutput.setVolume()` — это **0.0…1.0**, не 0…100.
+> ⚠️ Позиция и длительность — в **миллисекундах**.
+
+### Как устроен плеер
+
+```mermaid
+flowchart LR
+    F[Файл / URL] -->|QUrl| P[QMediaPlayer]
+    P -->|setAudioOutput| A[QAudioOutput → колонки]
+    P -->|setVideoOutput| V[QVideoWidget → картинка]
+    P -->|positionChanged| S[Слайдер перемотки]
+    P -->|mediaStatusChanged: EndOfMedia| N[Следующий трек]
+```
+
+```
+┌──────────────────────────────────────────────┬──────────────────┐
+│                                              │  Плейлист        │
+│              QVideoWidget                    │  ▶ track1.mp3    │
+│              (видео / чёрный экран)          │    track2.mp4    │
+│                                              │    track3.wav    │
+├──────────────────────────────────────────────┤                  │
+│ ├──────────────●──────────────────┤ 01:23/03:45│                  │
+│ [⏮] [▶/⏸] [⏹] [⏭]  Громкость ──●──  [x1 ▾] ☐ ∞ │                  │
+└──────────────────────────────────────────────┴──────────────────┘
+```
+
+---
+
+### Минимальный аудиоплеер
+
+```python
+import sys
+from PyQt6.QtCore import QUrl
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+                             QPushButton, QSlider, QLabel, QFileDialog)
+
+
+def fmt(ms: int) -> str:
+    s = ms // 1000
+    return f"{s // 60:02d}:{s % 60:02d}"
+
+
+class AudioDemo(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Минимальный аудиоплеер")
+        self.resize(420, 180)
+
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)          # без него не будет звука!
+        self.player.setAudioOutput(self.audio)
+        self.audio.setVolume(0.7)
+
+        root = QVBoxLayout(self)
+        self.info = QLabel("Откройте аудиофайл")
+        root.addWidget(self.info)
+
+        row = QHBoxLayout()
+        open_btn = QPushButton("Открыть…")
+        self.play_btn = QPushButton("▶")
+        stop_btn = QPushButton("⏹")
+        row.addWidget(open_btn)
+        row.addWidget(self.play_btn)
+        row.addWidget(stop_btn)
+        root.addLayout(row)
+
+        self.seek = QSlider()
+        self.seek.setOrientation(Qt.Orientation.Horizontal) if False else None
+        from PyQt6.QtCore import Qt
+        self.seek.setOrientation(Qt.Orientation.Horizontal)
+        root.addWidget(self.seek)
+
+        vol_row = QHBoxLayout()
+        vol_row.addWidget(QLabel("Громкость"))
+        vol = QSlider(Qt.Orientation.Horizontal)
+        vol.setRange(0, 100)
+        vol.setValue(70)
+        vol_row.addWidget(vol)
+        root.addLayout(vol_row)
+
+        open_btn.clicked.connect(self.open_file)
+        self.play_btn.clicked.connect(self.toggle)
+        stop_btn.clicked.connect(self.player.stop)
+        vol.valueChanged.connect(lambda v: self.audio.setVolume(v / 100))
+        self.player.positionChanged.connect(self.on_position)
+        self.player.durationChanged.connect(
+            lambda d: self.seek.setRange(0, max(0, d)))
+        self.seek.sliderMoved.connect(self.player.setPosition)
+
+    def open_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Аудио", "", "Аудио (*.mp3 *.wav *.ogg *.flac *.m4a);;Все файлы (*)")
+        if path:
+            self.player.setSource(QUrl.fromLocalFile(path))
+            self.player.play()
+            self.info.setText(path.split("/")[-1])
+
+    def toggle(self):
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+            self.play_btn.setText("▶")
+        else:
+            self.player.play()
+            self.play_btn.setText("⏸")
+
+    def on_position(self, pos):
+        self.seek.blockSignals(True)
+        self.seek.setValue(pos)
+        self.seek.blockSignals(False)
+        self.info.setText(f"{fmt(pos)} / {fmt(self.player.duration())}")
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = AudioDemo()
+    w.show()
+    sys.exit(app.exec())
+```
+
+---
+
+### Минимальный видеоплеер
+
+```python
+import sys
+from PyQt6.QtCore import QUrl, Qt
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PyQt6.QtMultimediaWidgets import QVideoWidget
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+                             QPushButton, QFileDialog, QLabel)
+
+
+class VideoDemo(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Минимальный видеоплеер")
+        self.resize(720, 520)
+
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio)     # звук
+        self.video = QVideoWidget()
+        self.video.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        self.player.setVideoOutput(self.video)     # картинка
+
+        root = QVBoxLayout(self)
+        root.addWidget(self.video, 1)
+        self.info = QLabel("Откройте видеофайл")
+        root.addWidget(self.info)
+
+        row = QHBoxLayout()
+        open_btn = QPushButton("Открыть…")
+        self.play_btn = QPushButton("▶ / ⏸")
+        stop_btn = QPushButton("⏹")
+        full_btn = QPushButton("На весь экран")
+        row.addWidget(open_btn)
+        row.addWidget(self.play_btn)
+        row.addWidget(stop_btn)
+        row.addWidget(full_btn)
+        root.addLayout(row)
+
+        open_btn.clicked.connect(self.open_file)
+        self.play_btn.clicked.connect(self.toggle)
+        stop_btn.clicked.connect(self.player.stop)
+        full_btn.clicked.connect(lambda: self.video.setFullScreen(True))
+        self.player.errorOccurred.connect(
+            lambda err, msg: self.info.setText(f"Ошибка: {msg}"))
+
+    def open_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Видео", "", "Видео (*.mp4 *.mkv *.avi *.mov *.webm);;Все файлы (*)")
+        if path:
+            self.player.setSource(QUrl.fromLocalFile(path))
+            self.player.play()
+            self.info.setText(path)
+
+    def toggle(self):
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = VideoDemo()
+    w.show()
+    sys.exit(app.exec())
+```
+
+> 💡 `QVideoWidget` можно положить в любой layout как обычный виджет.
+> Для видео внутри `QGraphicsScene` есть `QGraphicsVideoItem`.
+
+---
+
+### Плейлист и переключение треков
+
+`QMediaPlaylist` в Qt6 убрали. Логика простая: храним список `QUrl`, индекс,
+по окончании трека переключаем на следующий.
+
+```python
+import sys
+from pathlib import Path
+from PyQt6.QtCore import QUrl
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+                             QPushButton, QListWidget, QFileDialog, QLabel)
+
+
+class PlaylistDemo(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Плейлист")
+        self.resize(460, 380)
+        self.tracks: list[QUrl] = []
+        self.index = -1
+
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio)
+
+        root = QVBoxLayout(self)
+        self.info = QLabel("Добавьте файлы")
+        root.addWidget(self.info)
+
+        self.list = QListWidget()
+        root.addWidget(self.list, 1)
+
+        row = QHBoxLayout()
+        add_btn = QPushButton("Добавить…")
+        prev_btn = QPushButton("⏮")
+        self.play_btn = QPushButton("▶")
+        next_btn = QPushButton("⏭")
+        for b in (add_btn, prev_btn, self.play_btn, next_btn):
+            row.addWidget(b)
+        root.addLayout(row)
+
+        add_btn.clicked.connect(self.add_files)
+        prev_btn.clicked.connect(self.prev)
+        next_btn.clicked.connect(self.next)
+        self.play_btn.clicked.connect(self.toggle)
+        self.list.itemDoubleClicked.connect(
+            lambda item: self.play_index(self.list.row(item)))
+
+        # автопереход в конце трека
+        self.player.mediaStatusChanged.connect(self.on_status)
+        self.player.playbackStateChanged.connect(self.on_state)
+
+    def add_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Аудио", "", "Аудио (*.mp3 *.wav *.ogg *.flac);;Все файлы (*)")
+        for p in paths:
+            self.tracks.append(QUrl.fromLocalFile(p))
+            self.list.addItem(Path(p).name)
+        if self.index < 0 and self.tracks:
+            self.play_index(0)
+
+    def play_index(self, i):
+        if not self.tracks:
+            return
+        self.index = i % len(self.tracks)          # зацикливаем
+        self.player.setSource(self.tracks[self.index])
+        self.player.play()
+        self.list.setCurrentRow(self.index)
+        self.info.setText(self.list.item(self.index).text())
+
+    def next(self):
+        self.play_index(self.index + 1)
+
+    def prev(self):
+        self.play_index(self.index - 1)
+
+    def toggle(self):
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    def on_status(self, status):
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.next()
+
+    def on_state(self, state):
+        self.play_btn.setText(
+            "⏸" if state == QMediaPlayer.PlaybackState.PlayingState else "▶")
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = PlaylistDemo()
+    w.show()
+    sys.exit(app.exec())
+```
+
+**Ключевые сигналы для переключения:**
+
+| Сигнал | Когда | Что делать |
+|---|---|---|
+| `mediaStatusChanged(MediaStatus)` | `EndOfMedia` | следующий трек |
+| `playbackStateChanged(PlaybackState)` | play/pause/stop | обновить кнопку |
+| `positionChanged(int)` | каждые ~100 мс | двигать слайдер |
+| `durationChanged(int)` | узнали длительность | задать диапазон слайдера |
+| `errorOccurred(error, str)` | ошибка | показать сообщение |
+
+---
+
+### Полноценный плеер: видео + аудио + плейлист
+
+Умеет: открывать файлы и URL, играть видео и аудио, переключать треки,
+перематывать, менять громкость и скорость, зацикливать, принимать drag & drop.
+
+```python
+import sys
+from pathlib import Path
+from PyQt6.QtCore import QUrl, Qt
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QMediaMetaData
+from PyQt6.QtMultimediaWidgets import QVideoWidget
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
+                             QHBoxLayout, QPushButton, QSlider, QLabel,
+                             QListWidget, QFileDialog, QComboBox, QCheckBox,
+                             QInputDialog, QSplitter)
+
+
+def fmt(ms: int) -> str:
+    s = max(0, ms) // 1000
+    return f"{s // 60:02d}:{s % 60:02d}"
+
+
+class MediaPlayer(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("PyQt6 Media Player")
+        self.resize(960, 600)
+        self.tracks: list[QUrl] = []
+        self.index = -1
+        self.setAcceptDrops(True)
+
+        # --- движок ---
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio)
+        self.video = QVideoWidget()
+        self.video.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        self.player.setVideoOutput(self.video)
+        self.audio.setVolume(0.7)
+
+        # --- интерфейс ---
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(self.video)
+
+        right = QWidget()
+        right_lay = QVBoxLayout(right)
+        right_lay.addWidget(QLabel("Плейлист"))
+        self.playlist = QListWidget()
+        right_lay.addWidget(self.playlist, 1)
+        split.addWidget(right)
+        split.setSizes([640, 300])
+        root.addWidget(split, 1)
+
+        # перемотка
+        seek_row = QHBoxLayout()
+        self.seek = QSlider(Qt.Orientation.Horizontal)
+        self.time = QLabel("00:00 / 00:00")
+        seek_row.addWidget(self.seek, 1)
+        seek_row.addWidget(self.time)
+        root.addLayout(seek_row)
+
+        # кнопки
+        btns = QHBoxLayout()
+        open_btn = QPushButton("📂 Открыть")
+        url_btn = QPushButton("🔗 URL")
+        prev_btn = QPushButton("⏮")
+        self.play_btn = QPushButton("▶")
+        stop_btn = QPushButton("⏹")
+        next_btn = QPushButton("⏭")
+        full_btn = QPushButton("⛶")
+        for b in (open_btn, url_btn, prev_btn, self.play_btn,
+                  stop_btn, next_btn, full_btn):
+            btns.addWidget(b)
+        root.addLayout(btns)
+
+        # громкость / скорость / повтор
+        opts = QHBoxLayout()
+        opts.addWidget(QLabel("Громкость"))
+        self.vol = QSlider(Qt.Orientation.Horizontal)
+        self.vol.setRange(0, 100)
+        self.vol.setValue(70)
+        self.vol.setFixedWidth(120)
+        opts.addWidget(self.vol)
+
+        opts.addWidget(QLabel("Скорость"))
+        self.rate = QComboBox()
+        self.rate.addItems(["0.5", "1.0", "1.5", "2.0"])
+        self.rate.setCurrentText("1.0")
+        opts.addWidget(self.rate)
+
+        self.loop = QCheckBox("Повтор")
+        opts.addWidget(self.loop)
+        opts.addStretch()
+        root.addLayout(opts)
+
+        self.statusBar().showMessage("Откройте файлы или перетащите их в окно")
+
+        # --- сигналы ---
+        open_btn.clicked.connect(self.open_files)
+        url_btn.clicked.connect(self.open_url)
+        prev_btn.clicked.connect(self.prev)
+        next_btn.clicked.connect(self.next)
+        self.play_btn.clicked.connect(self.toggle)
+        stop_btn.clicked.connect(self.player.stop)
+        full_btn.clicked.connect(lambda: self.video.setFullScreen(True))
+        self.playlist.itemDoubleClicked.connect(
+            lambda item: self.play_index(self.playlist.row(item)))
+
+        self.seek.sliderMoved.connect(self.player.setPosition)
+        self.vol.valueChanged.connect(lambda v: self.audio.setVolume(v / 100))
+        self.rate.currentTextChanged.connect(
+            lambda t: self.player.setPlaybackRate(float(t)))
+        self.loop.toggled.connect(
+            lambda on: self.player.setLoops(-1 if on else 1))  # -1 = бесконечно
+
+        self.player.positionChanged.connect(self.on_position)
+        self.player.durationChanged.connect(
+            lambda d: self.seek.setRange(0, max(0, d)))
+        self.player.mediaStatusChanged.connect(self.on_status)
+        self.player.playbackStateChanged.connect(self.on_state)
+        self.player.metaDataChanged.connect(self.on_meta)
+        self.player.errorOccurred.connect(
+            lambda err, msg: self.statusBar().showMessage(f"Ошибка: {msg}", 6000))
+
+    # ---------- источники ----------
+    def open_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Медиафайлы", "",
+            "Медиа (*.mp3 *.wav *.ogg *.flac *.m4a *.mp4 *.mkv *.avi *.mov *.webm);;Все файлы (*)")
+        self.add_urls([QUrl.fromLocalFile(p) for p in paths])
+
+    def open_url(self):
+        text, ok = QInputDialog.getText(
+            self, "URL", "Ссылка на поток или файл:",
+            text="https://example.com/video.mp4")
+        if ok and text:
+            self.add_urls([QUrl(text)])
+
+    def add_urls(self, urls):
+        for url in urls:
+            self.tracks.append(url)
+            name = url.fileName() or url.toString()
+            self.playlist.addItem(name)
+        if self.index < 0 and self.tracks:
+            self.play_index(0)
+
+    def play_index(self, i):
+        if not self.tracks:
+            return
+        self.index = i % len(self.tracks)
+        self.player.setSource(self.tracks[self.index])
+        self.player.play()
+        self.playlist.setCurrentRow(self.index)
+        self.statusBar().showMessage(self.playlist.item(self.index).text())
+
+    def next(self):
+        self.play_index(self.index + 1)
+
+    def prev(self):
+        self.play_index(self.index - 1)
+
+    def toggle(self):
+        if not self.tracks:
+            self.open_files()
+            return
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    # ---------- события плеера ----------
+    def on_position(self, pos):
+        self.seek.blockSignals(True)
+        self.seek.setValue(pos)
+        self.seek.blockSignals(False)
+        self.time.setText(f"{fmt(pos)} / {fmt(self.player.duration())}")
+
+    def on_status(self, status):
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.next()
+
+    def on_state(self, state):
+        self.play_btn.setText(
+            "⏸" if state == QMediaPlayer.PlaybackState.PlayingState else "▶")
+
+    def on_meta(self):
+        md = self.player.metaData()
+        title = md.value(QMediaMetaData.Key.Title)
+        author = md.value(QMediaMetaData.Key.Author)
+        if title:
+            self.statusBar().showMessage(f"{title} — {author or 'неизвестен'}")
+
+    # ---------- drag & drop ----------
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        urls = []
+        for url in e.mimeData().urls():
+            if url.isLocalFile():
+                urls.append(QUrl.fromLocalFile(url.toLocalFile()))
+            else:
+                urls.append(url)
+        self.add_urls(urls)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = MediaPlayer()
+    w.show()
+    sys.exit(app.exec())
+```
+
+---
+
+### Частые проблемы с медиа
+
+| Симптом | Причина | Решение |
+|---|---|---|
+| Видео есть, звука нет | забыли `QAudioOutput` | `player.setAudioOutput(audio)` |
+| Звук есть, видео нет | забыли `setVideoOutput` | `player.setVideoOutput(video_widget)` |
+| `setMedia` не найден | это Qt5 API | в Qt6: `setSource(QUrl)` |
+| Нет `QMediaPlaylist` | убран в Qt6 | свой список + индекс (§ выше) |
+| mp3/mp4 не играет на Linux | нет кодеков | поставить `gstreamer1.0-libav` и plugins |
+| Громкость «не меняется» | передали 0…100 | `setVolume(v / 100)` |
+| Слайдер дёргается | сигнал ↔ сеттер цикл | `blockSignals(True/False)` |
+| Трек не переключается сам | не ловите `EndOfMedia` | `mediaStatusChanged` → `next()` |
+| `QUrl("C:/...")` не работает | нужен корректный URL | `QUrl.fromLocalFile(path)` |
+
+### Шпаргалка QMediaPlayer
+
+```python
+player.setSource(QUrl.fromLocalFile("song.mp3"))   # источник
+player.play() / player.pause() / player.stop()
+player.setPosition(ms)                            # перемотка
+player.position() / player.duration()             # мс
+player.setPlaybackRate(1.5)                       # скорость
+player.setLoops(-1)                               # бесконечный повтор
+player.playbackState()                            # Playing / Paused / Stopped
+player.mediaStatus()                              # Loading / Loaded / EndOfMedia
+audio.setVolume(0.5)                              # 0.0…1.0
+audio.setMuted(True)                              # выключить звук
+video.setFullScreen(True)                         # видео на весь экран
+```
+
+> 💡 Для записи с микрофона/камеры смотрите `QMediaRecorder`, `QMediaCaptureSession`, `QCamera` — это следующий уровень QtMultimedia.
